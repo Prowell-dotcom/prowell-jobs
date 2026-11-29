@@ -6,7 +6,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),
 const ROOT=path.join(__dirname,'../extension/4writers-v129');
 const settle=async()=>{for(let i=0;i<22;i++)await Promise.resolve();
   await new Promise(r=>setImmediate(r));};
-async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=false}={}){
+async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=false,
+  ackHiddenUntilScroll=null}={}){
   const host='4writers.net';
   const version='0.5.4';
   const code=fs.readFileSync(path.join(ROOT,'legacy',site,'runtime-content.js'),'utf8');
@@ -22,6 +23,7 @@ async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=fals
       startedAt:startsAt,listUrl:'https://'+host+'/orders'}:null};
   const events=[],subscribers=[],timers=new Map();
   let timerId=0,mutation,step=resumeAtAck?'ack':resumeAtOk?'confirm':'list';
+  let ackMounted=ackHiddenUntilScroll===null;
   const node=(text,click)=>({
     isConnected:true,disabled:false,innerText:text,textContent:text,
     getClientRects(){return [{}];},getAttribute(){return null},
@@ -32,6 +34,18 @@ async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=fals
   const ok=node('OK',()=>{events.push('OK');step='ack';});
   const ack=node('I understand',()=>{events.push('ACK CLICK');step='done';});
   ack.scrollIntoView=()=>events.push('ACK SCROLL');
+  const scrollRoot={scrollHeight:4400,clientHeight:700,scrollTop:0,
+    scrollTo(_x,y){
+      events.push('PAGE BOTTOM');this.scrollTop=y;
+      if(ackHiddenUntilScroll==='page')ackMounted=true;
+    }};
+  const ackPanel={...node('Final order acknowledgement',()=>{}),
+    scrollHeight:2400,clientHeight:500,scrollTop:0,
+    scrollTo(_x,y){
+      events.push('PANEL BOTTOM');this.scrollTop=y;
+      if(ackHiddenUntilScroll==='panel')ackMounted=true;
+    },querySelectorAll(){return [];}};
+
   const detail={...node(mismatched?'Order ID: 9999999999':'Order ID: 1234567890',()=>{}),
     scrollHeight:1800,scrollTop:0,
     scrollTo(_x,y){events.push('DETAIL SCROLL');this.scrollTop=y;},
@@ -39,15 +53,17 @@ async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=fals
   const confirm={...node('Order #1234567890 confirmation',()=>{}),
     querySelectorAll(sel){return sel.startsWith('a,button')?[ok]:[];}};
   const document={
-    body:{get innerText(){if(kind==='warning')return 'Using automated site parsers is prohibited. Your account will be banned.';
+    scrollingElement:scrollRoot,documentElement:scrollRoot,
+    body:{scrollHeight:4400,get innerText(){if(kind==='warning')return 'Using automated site parsers is prohibited. Your account will be banned.';
       return step==='details'?detail.innerText:step==='confirm'?confirm.innerText:
         step==='ack'?'I understand the order.':'Available Orders';},
       get textContent(){return this.innerText}},
     querySelector(sel){return null},
     querySelectorAll(sel){
-      if(sel.startsWith('a,button'))return step==='confirm'?[ok]:step==='ack'?[ack]:step==='details'?[take]:[view];
+      if(sel.startsWith('a,button'))return step==='confirm'?[ok]:step==='ack'?(ackMounted?[ack]:[]):step==='details'?[take]:[view];
       if(sel.includes('dialog[open]')||sel.includes('.modal.show'))
-        return step==='confirm'?[confirm]:step==='details'?[detail]:[];
+        return step==='confirm'?[confirm]:step==='details'?[detail]:
+          step==='ack'&&ackHiddenUntilScroll==='panel'?[ackPanel]:[];
       return [];
     },
     addEventListener(){}
@@ -73,7 +89,8 @@ async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=fals
   win.__prowellCardDetector={cards:()=>resumeAtOk?[]:[card]};
   win.__prowellDualStopRefresh=()=>events.push('CANCEL REFRESH');
   win.dispatchEvent=event=>{events.push('ARM '+event.type);return true;};
-  const context={window:win,document,location:{hostname:host,href:'https://'+host+'/orders'},
+  const context={window:win,document,location:{hostname:host,
+    href:'https://'+host+(resumeAtAck?'/order-acknowledgement':'/orders')},
     queueMicrotask,Date,console,Event:class{constructor(type){this.type=type;}},
     MutationObserver:class{constructor(fn){mutation=fn;}observe(){}},
     setTimeout(fn,ms){const id=++timerId;timers.set(id,{fn,ms});return id;},
@@ -87,6 +104,16 @@ async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=fals
       'Resume after navigation scrolls to acknowledgement');
     assert.equal(events.filter(x=>x==='ACK CLICK').length,1,
       'Resume after navigation clicks I understand exactly once');
+    if(ackHiddenUntilScroll==='page'){
+      assert.equal(scrollRoot.scrollTop,scrollRoot.scrollHeight,
+        'Post-OK page must scroll to bottom BEFORE detecting lazy acknowledgement');
+      assert(events.indexOf('PAGE BOTTOM')<events.indexOf('ACK CLICK'));
+    }
+    if(ackHiddenUntilScroll==='panel'){
+      assert.equal(ackPanel.scrollTop,ackPanel.scrollHeight,
+        'Scroll embedded final acknowledgement panel to bottom first');
+      assert(events.indexOf('PANEL BOTTOM')<events.indexOf('ACK CLICK'));
+    }
     assert.equal(state.pendingAck,null,'One-use acknowledgement marker cleared');
     assert.equal(state.lastAckOrderId,'1234567890','Persist final acknowledged ID');
     assert(events.indexOf('STORE UPDATE')<events.indexOf('ACK CLICK'),
@@ -133,6 +160,10 @@ async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=fals
       'After OK scroll to I understand once');
     assert.equal(events.filter(x=>x==='ACK CLICK').length,1,
       'After OK click I understand exactly once');
+    if(ackHiddenUntilScroll==='page'){
+      assert(events.indexOf('PAGE BOTTOM')<events.indexOf('ACK CLICK'),
+        'Same-page acknowledgement must be revealed by bottom scroll first');
+    }
     assert.equal(state.pendingAck,null,'Clear persisted one-use acknowledgement marker');
     assert.equal(state.lastAckOrderId,'1234567890');
     assert.equal(state.armed,false,'Bot remains STOPPED after final click');
@@ -184,4 +215,7 @@ async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=fals
   await run(site,'available',{resumeAtOk:true});
   await run(site,'processing',{mismatched:true});
   await run(site,'available',{resumeAtAck:true});
+  await run(site,'available',{resumeAtAck:true,ackHiddenUntilScroll:'page'});
+  await run(site,'available',{resumeAtAck:true,ackHiddenUntilScroll:'panel'});
+  await run(site,'available',{ackHiddenUntilScroll:'page'});
 })().catch(e=>{console.error(e);process.exitCode=1;});
