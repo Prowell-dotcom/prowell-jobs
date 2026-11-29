@@ -1,4 +1,4 @@
-/* Prowell standalone 4Writers v2.1.29.4: sound, View, Take it, OK,
+/* Prowell standalone 4Writers v2.1.29.7: sound, View, Take it, OK,
  * click the final I understand exactly once, then stay STOPPED.
  * Does not bypass security challenges or automatically restart.
  */
@@ -140,6 +140,36 @@
   // navigation can resume it. The actual click occurs only AFTER OK, and
   // the marker is durably cleared BEFORE clicking to prevent duplicates.
   const ACK=/^i\s+understand(?:\s+the\s+order)?[.!]?$/i;
+  // On 4Writers, OK can navigate to a separate acknowledgement page. Its
+  // final control may only be rendered after the page (or a nested scrollable
+  // content area) reaches the bottom. Scroll FIRST, then search for the button.
+  function scrollFinalAckPageToBottom(){
+    const root=document.scrollingElement||document.documentElement||document.body;
+    const bottom=Math.max(Number(root?.scrollHeight)||0,
+      Number(document.documentElement?.scrollHeight)||0,
+      Number(document.body?.scrollHeight)||0);
+    function scroll(el){
+      if(!el)return;
+      const end=Number(el.scrollHeight)||bottom;
+      try{
+        if(typeof el.scrollTo==='function')el.scrollTo(0,end);
+        else if('scrollTop' in el)el.scrollTop=end;
+      }catch(_){try{if('scrollTop' in el)el.scrollTop=end;}catch(__){}}
+    }
+    for(const el of new Set([root,document.documentElement,document.body]))scroll(el);
+    try{window.scrollTo?.(0,bottom);}catch(_){}
+    // Some acknowledgement screens scroll inside an order panel or modal
+    // rather than using the document scrollbar. Only scroll visible,
+    // genuinely overflowing containers. Do not navigate or click anything.
+    const selector='dialog[open],[role="dialog"],.modal.show,.modal.in,'+
+      '.modal-body,.modal-content,[class*="scroll"],[style*="overflow"],'+
+      'main,[role="main"]';
+    const panels=[...(document.querySelectorAll?.(selector)||[])];
+    for(const el of new Set(panels)){
+      if(!visible(el))continue;
+      if(Number(el.scrollHeight)||0 > (Number(el.clientHeight)||0)+1)scroll(el);
+    }
+  }
   function scheduleFinalAckClick(){
     // OK stage stays busy through storage and button click.
     if(!state.pendingAck||ackQueued||ackBusy||busy||finishing)return;
@@ -179,7 +209,11 @@
         await clearFinalAckClick('Acknowledgement expired or invalid; inspect order manually.');
         return;
       }
-      const candidates=actions(document).filter(el=>ACK.test(label(el)));
+      // Crucial: scroll even when the acknowledgement button is not yet in
+      // the DOM. The live site can reveal it only after scrolling.
+      scrollFinalAckPageToBottom();
+      const candidates=actions(document).filter(el=>
+        ACK.test(label(el))||ACK.test(textOf(el)));
       if(candidates.length!==1){
         retryFinalAckClick();
         return;
