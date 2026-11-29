@@ -79,6 +79,14 @@ async function run(site,kind,{mismatched=false,resumeAtOk=false}={}){
   };
   vm.runInNewContext(code,context);
   await settle();
+  async function finishAckAfterOneSecond(){
+    const delayed=[...timers.entries()].filter(([,t])=>t.ms===1000);
+    assert.equal(delayed.length,1,'Exactly one 1000-ms final acknowledgement timer');
+    assert.equal(events.filter(x=>x==='ACK CLICK').length,0,
+      'Do not click I understand before one full second');
+    const [id,timer]=delayed[0];timers.delete(id);timer.fn();
+    await settle();
+  }
   if(kind==='available' && !resumeAtOk){
     assert.equal(events.filter(x=>x==='VIEW').length,1,'First View must click once');
     assert.equal(events.filter(x=>x==='SOUND').length,1);
@@ -102,6 +110,7 @@ async function run(site,kind,{mismatched=false,resumeAtOk=false}={}){
     assert.equal(events.filter(x=>x==='VIEW').length,0,'Resume must not reclick View');
     assert.equal(events.filter(x=>x==='TAKE').length,0,'Resume must not reclick Take it');
   }
+  if(kind==='available')await finishAckAfterOneSecond();
   assert.equal(state.armed,false,'Monitoring must STOP');
   assert.equal(state.targetTabId,null);
   assert.equal(state.claim,null);
