@@ -240,6 +240,27 @@
           ': acknowledgement unavailable or blocked; complete manually.');
         return;
       }
+      // User-requested pause: wait one second AFTER locating and scrolling
+      // to this exact button. View, Take it and OK have no such delay.
+      const buttonPage=location.href;
+      await new Promise(resolve=>setTimeout(resolve,1000));
+      // Do not acknowledge if STOP was clicked, the page changed, a warning
+      // appeared or the website replaced/removed the original control.
+      if(state.pendingAck!==handoff||handoff.tabId!==tabId)return;
+      if(warned()){
+        await clearFinalAckClick('Security warning before final acknowledgement; stopped.');
+        return;
+      }
+      if(location.href!==buttonPage||!visible(target)){
+        retryFinalAckClick();
+        return;
+      }
+      const stillUnique=actions(document).filter(el=>
+        ACK.test(label(el))||ACK.test(textOf(el)));
+      if(stillUnique.length!==1||stillUnique[0]!==target){
+        retryFinalAckClick();
+        return;
+      }
       // Clear the marker durably BEFORE clicking, so repeated DOM callbacks,
       // document reloads and extension restarts cannot click twice.
       state.pendingAck=null;
