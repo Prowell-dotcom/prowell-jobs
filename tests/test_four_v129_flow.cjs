@@ -7,7 +7,7 @@ const ROOT=path.join(__dirname,'../extension/4writers-v129');
 const settle=async()=>{for(let i=0;i<22;i++)await Promise.resolve();
   await new Promise(r=>setImmediate(r));};
 async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=false,
-  ackHiddenUntilScroll=null}={}){
+  ackHiddenUntilScroll=null,cancelAckBeforeClick=false,removeAckBeforeClick=false}={}){
   const host='4writers.net';
   const version='0.5.4';
   const code=fs.readFileSync(path.join(ROOT,'legacy',site,'runtime-content.js'),'utf8');
@@ -98,12 +98,39 @@ async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=fals
   };
   vm.runInNewContext(code,context);
   await settle();
+  async function finishAckAfterOneSecond(){
+    const delayed=[...timers.entries()].filter(([,t])=>t.ms===1000);
+    assert.equal(delayed.length,1,'Exactly one 1000-ms acknowledgement timer');
+    assert.equal(events.filter(x=>x==='ACK CLICK').length,0,
+      'Final acknowledgement must not click before full one-second delay');
+    const [id,timer]=delayed[0];
+    timers.delete(id);
+    timer.fn();
+    await settle();
+  }
   if(resumeAtAck){
     assert.equal(state.armed,false,'Acknowledgement handoff never rearms bot');
     assert.equal(events.filter(x=>x==='ACK SCROLL').length,1,
       'Resume after navigation scrolls to acknowledgement');
+    if(cancelAckBeforeClick){
+      await store.local.set({pendingAck:null});
+      await finishAckAfterOneSecond();
+      assert.equal(events.filter(x=>x==='ACK CLICK').length,0,
+        'Manual STOP during one-second delay prevents final click');
+      return;
+    }
+    if(removeAckBeforeClick){
+      ackMounted=false;
+      await finishAckAfterOneSecond();
+      assert.equal(events.filter(x=>x==='ACK CLICK').length,0,
+        'Button removal during one-second delay prevents stale click');
+      assert.notEqual(state.pendingAck,null,
+        'Keep handoff for retry when original control is replaced');
+      return;
+    }
+    await finishAckAfterOneSecond();
     assert.equal(events.filter(x=>x==='ACK CLICK').length,1,
-      'Resume after navigation clicks I understand exactly once');
+      'Resume after navigation clicks I understand after one second');
     if(ackHiddenUntilScroll==='page'){
       assert.equal(scrollRoot.scrollTop,scrollRoot.scrollHeight,
         'Post-OK page must scroll to bottom BEFORE detecting lazy acknowledgement');
@@ -148,6 +175,7 @@ async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=fals
     assert.equal(events.filter(x=>x==='VIEW').length,0,'Resume must not reclick View');
     assert.equal(events.filter(x=>x==='TAKE').length,0,'Resume must not reclick Take it');
   }
+  if(kind==='available')await finishAckAfterOneSecond();
   assert.equal(state.armed,false,'Monitoring must STOP');
   assert.equal(state.targetTabId,null);
   assert.equal(state.claim,null);
@@ -218,4 +246,6 @@ async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=fals
   await run(site,'available',{resumeAtAck:true,ackHiddenUntilScroll:'page'});
   await run(site,'available',{resumeAtAck:true,ackHiddenUntilScroll:'panel'});
   await run(site,'available',{ackHiddenUntilScroll:'page'});
+  await run(site,'available',{resumeAtAck:true,cancelAckBeforeClick:true});
+  await run(site,'available',{resumeAtAck:true,removeAckBeforeClick:true});
 })().catch(e=>{console.error(e);process.exitCode=1;});
