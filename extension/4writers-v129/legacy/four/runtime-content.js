@@ -167,7 +167,7 @@
     const panels=[...(document.querySelectorAll?.(selector)||[])];
     for(const el of new Set(panels)){
       if(!visible(el))continue;
-      if(Number(el.scrollHeight)||0 > (Number(el.clientHeight)||0)+1)scroll(el);
+      if((Number(el.scrollHeight)||0)>(Number(el.clientHeight)||0)+1)scroll(el);
     }
   }
   function scheduleFinalAckClick(){
