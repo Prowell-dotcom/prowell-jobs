@@ -1,22 +1,16 @@
 'use strict';
-// Exact fixed mixed-length cycle must survive repeated full page reloads.
+// Fixed four-second schedule must persist across repeated full page reloads.
 // The DOM observer is independent: it cancels refreshing on a visible order.
 const assert=require('node:assert/strict'),fs=require('node:fs'),
   path=require('node:path'),vm=require('node:vm');
 const root=path.join(__dirname,'../extension/4writers-v129');
 const manifest=JSON.parse(fs.readFileSync(path.join(root,'manifest.json'),'utf8'));
-assert.equal(manifest.version,'2.1.29.7');
+assert.equal(manifest.version,'2.1.29.8');
 assert.deepEqual(manifest.content_scripts.map(s=>s.matches.length),[2,2]);
 assert.equal(manifest.content_scripts.some(s=>s.matches.some(x=>x.includes('good-writers.com'))),false);
 const code=fs.readFileSync(path.join(root,'four-section-refresh.js'),'utf8');
-const sequence=[20000,7000,16000,3000,18000,10000,14000,5000,19000,2000,
-  12000,8000,17000,4000,13000,6000,15000,9000,11000];
-assert.equal(sequence.length,19);
-assert.equal(new Set(sequence).size,sequence.length);
-assert.equal(Math.min(...sequence),2000);
-assert.equal(Math.max(...sequence),20000);
-assert(sequence.filter(x=>x<=5000).length<=5,
-  'Short waits should be infrequent to limit reload pressure');
+const sequence=[4000];
+assert.deepEqual(sequence,[4000],'Every idle refresh has a 4-second wait');
 const state={armed:true,claimConsentVersion:'0.5.4',
   targetTabId:37,claim:null,refreshCount:0,fourLastCheckedSection:''};
 let reloads=0;
@@ -83,17 +77,17 @@ function simulate({orders=false,warning=false,listing=false,ready=true}={}){
  };
 }
 (async()=>{
- for(let i=0;i<sequence.length*2;i++){
+ for(let i=0;i<15;i++){
    const p=simulate();await p.settle();
    assert.equal(p.find()?.ms,sequence[i%sequence.length],
-     'Alternating schedule must survive page reload '+i);
+     'Fixed 4-second schedule must survive page reload '+i);
    await p.fire();
    assert.equal(state.refreshCount,i+1,'Refresh index persisted before unload');
    assert.equal(reloads,i+1,'Overview reload must occur after selected interval');
  }
  state.refreshCount=0;
  let p=simulate({listing:true});await p.settle();
- assert.equal(p.find()?.ms,20000,'Writings/Rewritings share sequence');
+ assert.equal(p.find()?.ms,4000,'Writings/Rewritings share sequence');
  await p.fire();
  assert.deepEqual(p.clicks,['rewritings']);
  assert.equal(state.refreshCount,1);
@@ -109,5 +103,5 @@ function simulate({orders=false,warning=false,listing=false,ready=true}={}){
  p=simulate({warning:true});await p.settle();
  assert.equal(p.find(),undefined,'Website warning blocks refresh');
  assert.equal(state.armed,false,'Website warning stops monitoring');
- console.log('Standalone 4Writers: all 20 mixed-length delays, page reload persistence, order priority, claim and warning STOP PASS');
+ console.log('Standalone 4Writers: fixed 4-second waits across 15 page reloads, persistence, order priority, claim and warning STOP PASS');
 })().catch(error=>{console.error(error);process.exitCode=1;});
