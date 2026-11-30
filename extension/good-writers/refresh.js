@@ -15,7 +15,7 @@
   let status = '';
   let local = {armed:false,targetTabId:null,claim:null,claimConsentVersion:'',attemptedIds:[],completed:[],autoFlow:null,seenOrderIds:[]};
   const interval = 2000;
-  const isActive = () => !stoppedForVisibleOrder && local.armed && local.claimConsentVersion === '1.0.17' && local.targetTabId === tabId;
+  const isActive = () => !stoppedForVisibleOrder && local.armed && local.claimConsentVersion === '1.0.18' && local.targetTabId === tabId;
 
   function setStatus(message) {
     if (message === status) return;
@@ -98,7 +98,7 @@
     }
     if (unseenOrderVisible()) {
       cancel();
-      setStatus('Order detected — refresh stopped for manual review');
+      setStatus('Order detected — refresh stopped for automatic View / Take it / OK');
       return;
     }
     if (timer !== null) return;
