@@ -1,5 +1,5 @@
 /* Standalone 4Writers refresh engine for two Available Orders sections.
- * Uses a fixed 4-second idle refresh/check interval,
+ * Uses a fixed 2-second idle refresh/check interval,
  * never invents section URLs, and never refreshes a partly rendered page.
  * Does NOT replace the owner's original View/Take it/confirmation engine.
  */
@@ -12,10 +12,10 @@
   const sections=window.__prowellFourSections;
   if(!store||!sections)return;
   const VERSION='0.5.4';
-  // Fixed 4-second scheduled idle wait on either the dashboard or section
+  // Fixed 2-second scheduled idle wait on either the dashboard or section
   // listings. The visible DOM observer handles orders immediately, without
   // waiting for the scheduled reload or section navigation.
-  const INTERVALS=Object.freeze([4000]);
+  const INTERVALS=Object.freeze([2000]);
   const nextWait=()=>INTERVALS[count%INTERVALS.length];
   let tabId=null,timer=null,timerMode='',count=0,lastSection='';
   let status='',local={armed:false,claimConsentVersion:'',targetTabId:null,
