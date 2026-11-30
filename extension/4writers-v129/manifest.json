@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Prowell 4Writers Watcher (v2.1.29 Custom)",
-  "version": "2.1.29.7",
-  "description": "4Writers-only: mixed 2–20-second checks; take available orders, then scroll the post-OK page and click I understand once.",
+  "version": "2.1.29.8",
+  "description": "4Writers-only: fixed 4-second idle checks; take available orders, then scroll the post-OK page and click I understand once.",
   "permissions": [
     "storage",
     "tabs",
