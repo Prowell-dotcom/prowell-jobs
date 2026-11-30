@@ -1,23 +1,21 @@
-# Good-Writers Standalone Watcher — v1.0.17
+# Good-Writers Standalone Watcher — v1.0.18
 
-This is the **separate Good-Writers Chrome extension**. It does not modify the 4Writers-only bot or the newer dual-platform bot. It has two controls: **START WATCH** and **STOP**.
+This is the **separate Good-Writers Chrome extension**. It does not modify the dual-platform bot. The popup has **START WATCH** and **STOP**.
 
-## Monitoring and actions
+## Monitoring
 
-On a Good-Writers Available Orders listing with no new order, schedule a page refresh **every 2,000 milliseconds**. The DOM MutationObserver watches continuously between reloads. Browser throttling, network delays, and page load times can lengthen the actual interval.
+On an idle Good-Writers Available Orders listing, schedule a page refresh every **2 seconds**. The DOM observer detects new orders immediately between refreshes. Browser loading and throttling can extend wall-clock intervals.
 
-As soon as a valid available or processing order is displayed, the active content script:
+## Automatic order taking
 
-1. Cancels its refresh timer and disarms locally.
-2. Requests the existing audible notification.
-3. Persists a STOP state in Chrome storage before the View click.
-4. Clicks the order's **View** control **once**, if still connected.
-5. Remains stopped until the user manually presses **START WATCH** again.
+For a **new available order**, cancel refresh and request a sound, open **View**, verify the matching Order ID in the order information, scroll the verified **View details panel if needed to reach Take it**, click **Take it**, handle the expected **Are you sure?** confirmation, click **OK**, and persist **STOP**. When the unique visible **I understand** or **I understand the order** button appears, **do not scroll after OK**. Instead, wait **1 second**, verify the same button and safe page are still present, and click it exactly once. Remain stopped; a fresh START WATCH is manual.
 
-The extension **does not** click Take it, OK, or I understand; it never scrolls or accepts an order. It also stops without clicking when a recognized security warning appears. The previous auto-accept and confirmation scripts are not injected or included in the admin ZIP.
+If the site navigates within the same tab after OK, the pending one-use acknowledgement can resume on the new page. This is not an extra order-taking attempt; Chrome storage clears the one-time marker before the final click. If a control is missing or ambiguous or the website presents a warning, the bot stops rather than guessing. An apparent click is not proof that an order was assigned.
+
+**Processing orders** are not taken: sound → STOP → View once → scroll the matching processing details. The final acknowledgment is never attempted on processing cards.
 
 ## Installation
 
-Open the [Prowelljobs administrator dashboard](https://prowelljobs.com/admin), choose **Download Good-Writers Assistant ZIP**, extract the archive, and load the folder in Chrome at `chrome://extensions` using **Load unpacked**. Remove or disable the earlier Good-Writers extension version and avoid running overlapping monitoring extensions on the same site tab.
+Sign in at [Prowelljobs admin](https://prowelljobs.com/admin), select **Download Good-Writers Assistant ZIP**, extract, and use Chrome `chrome://extensions` → Developer mode → Load unpacked. Disable older Good-Writers watcher extensions to avoid duplicate controllers. This standalone package has Good-Writers host permissions only.
 
-Dedicated regression tests cover the 2-second timer, notification and STOP-before-View, the single View click for both order types, warning shutdown, manual restart, and the separate ZIP contents. These are simulated tests; live-site success and exact response timing are not guaranteed.
+Automated tests simulate order pages and the handoff, but cannot guarantee live-site compatibility or actual assignment.
