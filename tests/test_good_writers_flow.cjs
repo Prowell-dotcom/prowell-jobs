@@ -1,78 +1,226 @@
-/* Offline browser simulation for Prowell 4writers assistant.
- * This verifies the DOM state machine, not real 4writers compatibility.
- */
 'use strict';
-const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const vm=require('node:vm');
-
-async function run(){
- const clicks=[],messages=[],subscribers=[],scrolls=[],timeline=[];
- let buttons=[],text='Available orders Writings',dialogShown=false;
- const modal={innerText:'ORDER INFORMATION Order #6447728953',isConnected:true,scrollHeight:7000,getClientRects(){return [1];},scrollTo(x,y){timeline.push('modal-scroll');}};
- const storage={armed:true,claimConsentVersion:'1.0.6',targetTabId:7,refreshMs:2000,claim:null,attemptedIds:[],completed:[],lastResult:'',log:[],returnToList:false};
- let onMutation=()=>{};
- const body={get innerText(){return text;},get textContent(){return text;}};
- const root={scrollHeight:5000,appendChild(el){el.isConnected=true;}};
- const document={
-   body,documentElement:root,
-   querySelectorAll(selector){return selector.includes('dialog')||selector.includes('modal')||selector.includes('order-info')?dialogShown?[modal]:[]:buttons;},
-   querySelector(){return null;},
-   addEventListener(){},
-   createElement(){return {style:{},textContent:'',isConnected:true,contains(){return false;}};}
- };
- function emit(){
-  setTimeout(()=>onMutation([{target:body}]),0);
- }
- function button(name,action,parent=null){
-  return {textContent:name,innerText:name,isConnected:true,disabled:false,parentElement:parent,
-   getAttribute(){return null;},getClientRects(){return [1];},
-   click(){clicks.push(name);timeline.push(name);action();emit();}
+// Good-Writers standalone: sound, View, Take it, OK,
+// STOP after OK, scroll to and click I understand ONCE; processing View-only.
+const assert=require('node:assert/strict'),fs=require('node:fs'),
+  path=require('node:path'),vm=require('node:vm');
+const ROOT=path.join(__dirname,'../extension/good-writers');
+const settle=async()=>{for(let i=0;i<22;i++)await Promise.resolve();
+  await new Promise(r=>setImmediate(r));};
+async function run(site,kind,{mismatched=false,resumeAtOk=false,resumeAtAck=false,
+  ackHiddenUntilScroll=null,cancelAckBeforeClick=false,removeAckBeforeClick=false}={}){
+  const host='good-writers.com';
+  const version='1.0.18';
+  const code=fs.readFileSync(path.join(ROOT,'content.js'),'utf8');
+  assert.match(code,/function takeStage\(/);
+  assert.match(code,/function okStage\(/);
+  assert.match(code,/target\.click\(\)/,'One-use I understand click exists');
+  const startsAt=Date.now();
+  const state={armed:!resumeAtAck,targetTabId:resumeAtAck?null:7,claimConsentVersion:version,
+    soundRunId:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+    claim:resumeAtOk?{id:'1234567890',kind:'available',stage:'take-clicked',
+      startedAt:startsAt,listUrl:'https://'+host+'/orders'}:null,
+    pendingAck:resumeAtAck?{id:'1234567890',tabId:7,
+      startedAt:startsAt,listUrl:'https://'+host+'/orders'}:null};
+  const events=[],subscribers=[],timers=new Map();
+  let timerId=0,mutation,step=resumeAtAck?'ack':resumeAtOk?'confirm':'list';
+  let ackMounted=true;
+  const node=(text,click)=>({
+    isConnected:true,disabled:false,innerText:text,textContent:text,
+    getClientRects(){return [{}];},getAttribute(){return null},
+    click
+  });
+  const view=node('View',()=>{events.push('VIEW');step='details';});
+  const take=node('Take it',()=>{events.push('TAKE');step='confirm';});
+  const ok=node('OK',()=>{events.push('OK');step='ack';});
+  const ack=node('I understand',()=>{events.push('ACK CLICK');step='done';});
+  ack.scrollIntoView=()=>events.push('ACK SCROLL');
+  const detail={...node(mismatched?'Order ID: 9999999999':'Order ID: 1234567890',()=>{}),
+    scrollHeight:1800,scrollTop:0,
+    scrollTo(_x,y){events.push('DETAIL SCROLL');this.scrollTop=y;},
+    querySelectorAll(sel){return sel.startsWith('a,button')?[take]:[];}};
+  const confirm={...node('Order #1234567890 confirmation',()=>{}),
+    querySelectorAll(sel){return sel.startsWith('a,button')?[ok]:[];}};
+  const document={
+    body:{get innerText(){if(kind==='warning')return 'Using automated site parsers is prohibited. Your account will be banned.';
+      return step==='details'?detail.innerText:step==='confirm'?confirm.innerText:
+        step==='ack'?'I understand the order.':'Available Orders';},
+      get textContent(){return this.innerText}},
+    querySelector(sel){return null},
+    querySelectorAll(sel){
+      if(sel.startsWith('a,button'))return step==='confirm'?[ok]:step==='ack'?(ackMounted?[ack]:[]):step==='details'?[take]:[view];
+      if(sel.includes('dialog[open]')||sel.includes('.modal.show'))
+        return step==='confirm'?[confirm]:step==='details'?[detail]:[];
+      return [];
+    },
+    addEventListener(){}
   };
- }
- function update(name){
-  if(name==='View'){dialogShown=true;text='ORDER INFORMATION Order #6447728953';buttons=[button('Take it',()=>update('Take it'))];}
-  if(name==='Take it'){text='Confirm order';buttons=[button('OK',()=>update('OK'))];}
-  if(name==='OK'){text='Acknowledgement';buttons=[button('I understand the order',()=>update('I understand the order'))];}
-  if(name==='I understand the order'){text='Now you can write the order';buttons=[];}
- }
- const parent={innerText:'ID: 6447728953 Deadline: tomorrow',parentElement:body};
- buttons=[button('View',()=>update('View'),parent)];
- const chrome={
-  storage:{
-   local:{
-    async get(keys){return Object.fromEntries(Object.entries(storage).filter(([k])=>Array.isArray(keys)?keys.includes(k):Object.prototype.hasOwnProperty.call(keys,k)));},
-    async set(values){Object.assign(storage,values);const changed=Object.fromEntries(Object.entries(values).map(([k,v])=>[k,{newValue:v}]));subscribers.forEach(fn=>fn(changed,'local'));},
-   },
-   onChanged:{addListener(fn){subscribers.push(fn);}}
-  },
-  runtime:{
-   sendMessage(message,callback){
-    if(message.type==='GW_TAB_ID')return callback({tabId:7});
-    if(message.type==='GOOD_WRITERS_RESULT'){messages.push(message.payload);callback?.({ok:true});}
-   },
-   onMessage:{addListener(){}},lastError:null
+  const card={type:kind==='warning'?'available':kind,id:'1234567890',view};
+  const store={local:{
+    async get(defaults){return {...defaults,...state};},
+    async set(patch){
+      const old={...state};Object.assign(state,patch);
+      events.push('STORE '+(patch.armed===false?'STOP':patch.claim?.stage||'UPDATE'));
+      const changes=Object.fromEntries(Object.entries(patch).map(([k,v])=>
+        [k,{oldValue:old[k],newValue:v}]));
+      subscribers.forEach(fn=>fn(changes,'local'));
+    }
+  },onChanged:{addListener(fn){subscribers.push(fn);}}};
+  const win={};win.top=win;
+  win.__prowellLegacyChrome={storage:store,runtime:{lastError:null,
+    sendMessage(msg,reply){
+      if(msg.type==='PROWELL_ORDER_SOUND'){events.push('SOUND');return;}
+      if(msg.type==='PROWELL_TAB_ID'||msg.type==='GW_TAB_ID')
+        reply({tabId:7});
+    }}};
+  win.__prowellCardDetector={cards:()=>resumeAtOk?[]:[card]};
+  win.__prowellCancelRefresh=()=>events.push('CANCEL REFRESH');
+  win.dispatchEvent=event=>{events.push('ARM '+event.type);return true;};
+  const context={window:win,chrome:win.__prowellLegacyChrome,document,location:{hostname:host,
+    href:'https://'+host+(resumeAtAck?'/order-acknowledgement':'/orders')},
+    queueMicrotask,Date,console,Event:class{constructor(type){this.type=type;}},
+    MutationObserver:class{constructor(fn){mutation=fn;}observe(){}},
+    setTimeout(fn,ms){const id=++timerId;timers.set(id,{fn,ms});return id;},
+    clearTimeout(id){timers.delete(id);}
+  };
+  vm.runInNewContext(code,context);
+  await settle();
+  async function finishAckAfterOneSecond(){
+    const delayed=[...timers.entries()].filter(([,t])=>t.ms===1000);
+    assert.equal(delayed.length,1,'Exactly one 1000-ms acknowledgement timer');
+    assert.equal(events.filter(x=>x==='ACK CLICK').length,0,
+      'Final acknowledgement must not click before full one-second delay');
+    const [id,timer]=delayed[0];
+    timers.delete(id);
+    timer.fn();
+    await settle();
   }
- };
- const location={origin:'https://good-writers.com',href:'https://good-writers.com/orders',reload(){},assign(){}};
- const window={};window.top=window;
- window.scrollTo=(x,y)=>{scrolls.push(y);timeline.push('scroll');};
- window.__prowellCardDetector={pageKind:()=> 'available',
-   cards:()=>buttons.filter(b=>b.innerText==='View').map(b=>({id:'6447728953',view:b,type:'available'}))};
- const context={chrome,location,window,document,MutationObserver:class{constructor(fn){onMutation=fn;}observe(){}},
-  setTimeout,clearTimeout,setInterval,clearInterval,Date,URL,queueMicrotask,console};
- const filename=path.join(__dirname,'../extension/good-writers/content.js');
- vm.runInNewContext(fs.readFileSync(filename,'utf8'),context,{filename});
- const deadline=Date.now()+1000;
- while(Date.now()<deadline && storage.completed.length===0)await new Promise(r=>setTimeout(r,15));
- assert.deepEqual(clicks,['View','Take it','OK','I understand the order']);
- assert(timeline.indexOf('modal-scroll')<timeline.indexOf('Take it'),'Good-Writers scrolls before Take it');
- assert(!timeline.slice(timeline.indexOf('OK')+1,timeline.indexOf('I understand the order')).includes('scroll'),'Good-Writers does not scroll after OK');
- assert.equal(storage.completed[0],'6447728953');
- assert.equal(messages.length,1);
- assert.equal(messages[0].outcome,'success');
- assert.equal(messages[0].orderId,'6447728953');
- console.log('Good-Writers simulated View → Take it → OK → I understand → success passed');
+  if(resumeAtAck){
+    assert.equal(state.armed,false,'Acknowledgement handoff never rearms bot');
+    assert.equal(events.filter(x=>x==='ACK SCROLL').length,0,
+      'Good-Writers final acknowledgement must never scroll after OK');
+    if(cancelAckBeforeClick){
+      await store.local.set({pendingAck:null});
+      await finishAckAfterOneSecond();
+      assert.equal(events.filter(x=>x==='ACK CLICK').length,0,
+        'Manual STOP during one-second delay prevents final click');
+      return;
+    }
+    if(removeAckBeforeClick){
+      ackMounted=false;
+      await finishAckAfterOneSecond();
+      assert.equal(events.filter(x=>x==='ACK CLICK').length,0,
+        'Button removal during one-second delay prevents stale click');
+      assert.notEqual(state.pendingAck,null,
+        'Keep handoff for retry when original control is replaced');
+      return;
+    }
+    await finishAckAfterOneSecond();
+    assert.equal(events.filter(x=>x==='ACK CLICK').length,1,
+      'Resume after navigation clicks I understand after one second');
+    assert(!events.includes('PAGE BOTTOM')&&!events.includes('PANEL BOTTOM'),
+      'Never scroll the Good-Writers acknowledgement page');
+    assert.equal(state.pendingAck,null,'One-use acknowledgement marker cleared');
+    assert.equal(state.lastAckOrderId,'1234567890','Persist final acknowledged ID');
+    assert(events.indexOf('STORE UPDATE')<events.indexOf('ACK CLICK'),
+      'Persist one-use acknowledgement guard before click');
+    mutation();mutation();await settle();
+    assert.equal(events.filter(x=>x==='ACK SCROLL').length,0);
+    assert.equal(events.filter(x=>x==='ACK CLICK').length,1,
+      'Repeated DOM mutations cannot click final acknowledgement twice');
+    console.log('good resume-after-OK automatic one-time acknowledgement PASS');
+    return;
+  }
+  if(kind==='available' && !resumeAtOk){
+    assert.equal(events.filter(x=>x==='VIEW').length,1,'First View must click once');
+    assert.equal(events.filter(x=>x==='SOUND').length,1);
+    assert.equal(state.claim?.stage,'view-clicked');
+    assert.equal(events[0],'CANCEL REFRESH');
+    mutation();await settle();
+    if(mismatched){
+      assert.equal(events.filter(x=>x==='TAKE').length,0,'Wrong-ID modal must never be taken');
+      assert.equal(state.claim?.stage,'view-clicked');
+      await store.local.set({armed:false,targetTabId:null,claim:null});
+      mutation();await settle();
+      assert.equal(events.filter(x=>x==='OK').length,0);
+      console.log(site,'wrong order ID: no Take it/OK PASS');return;
+    }
+    assert.equal(events.filter(x=>x==='TAKE').length,1);
+    assert.equal(state.claim?.stage,'take-clicked');
+    assert(events.includes('ARM prowell-order-confirm-arm'));
+    mutation();await settle();
+  }
+  if(resumeAtOk){
+    assert.equal(events.filter(x=>x==='VIEW').length,0,'Resume must not reclick View');
+    assert.equal(events.filter(x=>x==='TAKE').length,0,'Resume must not reclick Take it');
+  }
+  if(kind==='available')await finishAckAfterOneSecond();
+  assert.equal(state.armed,false,'Monitoring must STOP');
+  assert.equal(state.targetTabId,null);
+  assert.equal(state.claim,null);
+  assert.equal(state.autoAcceptEnabled,false);
+  if(kind==='available'){
+    assert.equal(events.filter(x=>x==='OK').length,1,'Must click OK exactly once');
+    assert(events.indexOf('STORE STOP')<events.indexOf('OK'),'Persist STOP before OK');
+    assert.equal(state.lastOkOrderId,'1234567890');
+    assert.equal(events.filter(x=>x==='ACK SCROLL').length,0,
+      'Good-Writers must NOT scroll after OK');
+    assert.equal(events.filter(x=>x==='ACK CLICK').length,1,
+      'After OK click I understand exactly once');
+    assert(!events.includes('PAGE BOTTOM'),
+      'Do not scroll page after OK on Good-Writers');
+    assert.equal(state.pendingAck,null,'Clear persisted one-use acknowledgement marker');
+    assert.equal(state.lastAckOrderId,'1234567890');
+    assert.equal(state.armed,false,'Bot remains STOPPED after final click');
+    assert(events.indexOf('OK')<events.indexOf('ACK CLICK'),
+      'Only click I understand AFTER OK');
+    assert(events.indexOf('STORE STOP')<events.indexOf('ACK CLICK'),
+      'Persist STOP before final click');
+    mutation();mutation();await settle();
+    assert.equal(events.filter(x=>x==='OK').length,1,'DOM events cannot reclick OK');
+    assert.equal(events.filter(x=>x==='ACK CLICK').length,1,
+      'DOM events cannot reclick I understand');
+    assert.equal(events.filter(x=>x==='ACK SCROLL').length,0);
+  }else if(kind==='processing'){
+    assert.equal(events.filter(x=>x==='VIEW').length,1,'Processing opens View once');
+    assert.equal(events.filter(x=>x==='TAKE').length,0,'Processing is never taken');
+    assert.equal(events.filter(x=>x==='OK').length,0);
+    assert.equal(events.filter(x=>x==='SOUND').length,1);
+    if(mismatched){
+      assert.equal(events.filter(x=>x==='DETAIL SCROLL').length,0,
+        'Wrong-order processing modal must not be scrolled');
+      assert.equal(state.processingScroll?.id,'1234567890',
+        'One-time scroll remains pending until matching order details appear');
+      detail.innerText='ID: 1234567890';
+      mutation();await settle();
+    }
+    assert.equal(events.filter(x=>x==='DETAIL SCROLL').length,1,
+      'Scroll matching order details exactly once');
+    assert.equal(detail.scrollTop,detail.scrollHeight);
+    assert.equal(state.processingScroll,null,'Clear one-use processing marker');
+    assert(events.indexOf('STORE STOP')<events.indexOf('VIEW'),
+      'Persist STOP before processing View');
+    assert(events.indexOf('VIEW')<events.indexOf('DETAIL SCROLL'),
+      'Scroll only after View has opened order details');
+    mutation();mutation();await settle();
+    assert.equal(events.filter(x=>x==='DETAIL SCROLL').length,1,
+      'Repeated DOM changes must not scroll again');
+  }else{
+    assert.equal(events.filter(x=>x==='VIEW').length,0,'Warning never clicks View');
+    assert.equal(events.filter(x=>x==='SOUND').length,0,'Warning never triggers sound');
+    assert.equal(events.filter(x=>x==='TAKE').length,0);
+    assert.equal(events.filter(x=>x==='OK').length,0);
+  }
+  console.log(site,kind,resumeAtOk?'resume-at-OK':'workflow','PASS');
 }
-run().then(()=>process.exit(0),err=>{console.error(err);process.exit(1);});
+(async()=>{
+  const site='good';
+  for(const kind of ['available','processing','warning'])await run(site,kind);
+  await run(site,'available',{mismatched:true});
+  await run(site,'available',{resumeAtOk:true});
+  await run(site,'processing',{mismatched:true});
+  await run(site,'available',{resumeAtAck:true});
+  await run(site,'available',{resumeAtAck:true,cancelAckBeforeClick:true});
+  await run(site,'available',{resumeAtAck:true,removeAckBeforeClick:true});
+  await run(site,'available',{resumeAtAck:true,cancelAckBeforeClick:true});
+  await run(site,'available',{resumeAtAck:true,removeAckBeforeClick:true});
+})().catch(e=>{console.error(e);process.exitCode=1;});
