@@ -1,10 +1,10 @@
-# Prowell 4Writers Watcher — v2.1.29.7
+# Prowell 4Writers Watcher — v2.1.29.8
 
-This is an **independent 4Writers-only** Chrome extension based on the **v2.1.29** four-site runtime, released separately from the live dual-platform bot. It has only two extension popup actions: **START WATCH** and **STOP**. It is packaged as `prowell-4writers-v2.1.29.7.zip` in the administrator-only Prowelljobs dashboard.
+This is an **independent 4Writers-only** Chrome extension based on the **v2.1.29** four-site runtime, released separately from the live dual-platform bot. It has only two extension popup actions: **START WATCH** and **STOP**. It is packaged as `prowell-4writers-v2.1.29.8.zip` in the administrator-only Prowelljobs dashboard.
 
-## Alternating refresh
+## Four-second idle refresh
 
-The explicit cycle is **20 → 7 → 16 → 3 → 18 → 10 → 14 → 5 → 19 → 2 → 12 → 8 → 17 → 4 → 13 → 6 → 15 → 9 → 11 seconds**, then repeats. Every whole-second interval from **2 through 20 seconds appears exactly once** per cycle, and none exceeds 20 seconds. This is a fixed, testable operational sequence, not designed to evade website monitoring. The next delay is based on the stored refresh count, so page reloads do not restart the sequence. START WATCH resets it to 20 seconds.
+The bot schedules a **fixed 4-second** idle wait for each ready page. While the neutral Available Orders dashboard is idle it reloads that screen; within Writings and Rewritings listings it uses the website's own section links to alternate. An order detected by the DOM observer immediately stops refreshing and begins the order-taking flow, without waiting for the four-second timer. The 4-second wait does not include webpage loading, browser throttling or network time. START WATCH begins a new four-second wait.
 
 The 4Writers account overview reloads its current URL after the chosen delay. On the Writings and Rewritings listings, the original v2.1.29 refresh controller switches between the website's own section links after the chosen delay and reloads only if a required section link cannot be found. When an order is present, the DOM observer stops the refresh immediately. Incomplete/blocked pages are never blindly reloaded. Delays are **scheduled waits**, not guarantees of wall-clock reload frequency; website page load and Chrome throttling add time. If a link-click fails, the controller schedules another ordinary interval instead of silently stopping; on browser pageshow it also rechecks whether the watcher remains armed. Security warnings still force STOP.
 
@@ -18,4 +18,4 @@ Security warnings cause STOP without order actions. No challenge bypass or steal
 
 ## Installation
 
-Sign in to the [Prowelljobs admin dashboard](https://prowelljobs.com/admin) and click **Download 4Writers-only v2.1.29.7 ZIP**. Extract the ZIP and load the folder through `chrome://extensions` → Developer Mode → **Load unpacked**. Disable any other 4Writers automation extensions on the same browser tabs to avoid conflicting actions. This standalone extension uses its own `four_v129_` storage prefix and has **no Good-Writers host permission**.
+Sign in to the [Prowelljobs admin dashboard](https://prowelljobs.com/admin) and click **Download 4Writers-only v2.1.29.8 ZIP**. Extract the ZIP and load the folder through `chrome://extensions` → Developer Mode → **Load unpacked**. Disable any other 4Writers automation extensions on the same browser tabs to avoid conflicting actions. This standalone extension uses its own `four_v129_` storage prefix and has **no Good-Writers host permission**.
