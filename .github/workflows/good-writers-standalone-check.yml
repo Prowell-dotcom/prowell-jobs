@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  good-view-only:
+  good-full-accept:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,14 +29,16 @@ jobs:
         run: |
           node --check extension/good-writers/background.js
           node --check extension/good-writers/content.js
+          node --check extension/good-writers/confirm-main.js
           node --check extension/good-writers/refresh.js
           node --check extension/good-writers/popup.js
           node --check extension/good-writers/popup-refresh.js
           node --check extension/good-writers/order-card.js
           python -m py_compile admin_extension_store.py
-      - name: Test 2-second idle refresh and sound STOP View-once
+      - name: Test 2-second idle refresh and full Good-Writers order flow
         run: |
           node tests/test_good_writers_refresh.cjs
           node tests/test_good_writers_sound_view_stop.cjs
-      - name: Verify admin ZIP excludes auto-acceptance
+          node tests/test_good_writers_flow.cjs
+      - name: Verify isolated admin ZIP includes scoped confirmation helper
         run: python -m unittest discover -s tests -p test_good_writers_bundle.py -v
