@@ -1,16 +1,16 @@
 'use strict';
-// Fixed four-second schedule must persist across repeated full page reloads.
+// Fixed two-second schedule must persist across repeated full page reloads.
 // The DOM observer is independent: it cancels refreshing on a visible order.
 const assert=require('node:assert/strict'),fs=require('node:fs'),
   path=require('node:path'),vm=require('node:vm');
 const root=path.join(__dirname,'../extension/4writers-v129');
 const manifest=JSON.parse(fs.readFileSync(path.join(root,'manifest.json'),'utf8'));
-assert.equal(manifest.version,'2.1.29.8');
+assert.equal(manifest.version,'2.1.29.9');
 assert.deepEqual(manifest.content_scripts.map(s=>s.matches.length),[2,2]);
 assert.equal(manifest.content_scripts.some(s=>s.matches.some(x=>x.includes('good-writers.com'))),false);
 const code=fs.readFileSync(path.join(root,'four-section-refresh.js'),'utf8');
-const sequence=[4000];
-assert.deepEqual(sequence,[4000],'Every idle refresh has a 4-second wait');
+const sequence=[2000];
+assert.deepEqual(sequence,[2000],'Every idle refresh has a 2-second wait');
 const state={armed:true,claimConsentVersion:'0.5.4',
   targetTabId:37,claim:null,refreshCount:0,fourLastCheckedSection:''};
 let reloads=0;
@@ -80,14 +80,14 @@ function simulate({orders=false,warning=false,listing=false,ready=true}={}){
  for(let i=0;i<15;i++){
    const p=simulate();await p.settle();
    assert.equal(p.find()?.ms,sequence[i%sequence.length],
-     'Fixed 4-second schedule must survive page reload '+i);
+     'Fixed 2-second schedule must survive page reload '+i);
    await p.fire();
    assert.equal(state.refreshCount,i+1,'Refresh index persisted before unload');
    assert.equal(reloads,i+1,'Overview reload must occur after selected interval');
  }
  state.refreshCount=0;
  let p=simulate({listing:true});await p.settle();
- assert.equal(p.find()?.ms,4000,'Writings/Rewritings share sequence');
+ assert.equal(p.find()?.ms,2000,'Writings/Rewritings share sequence');
  await p.fire();
  assert.deepEqual(p.clicks,['rewritings']);
  assert.equal(state.refreshCount,1);
@@ -103,5 +103,5 @@ function simulate({orders=false,warning=false,listing=false,ready=true}={}){
  p=simulate({warning:true});await p.settle();
  assert.equal(p.find(),undefined,'Website warning blocks refresh');
  assert.equal(state.armed,false,'Website warning stops monitoring');
- console.log('Standalone 4Writers: fixed 4-second waits across 15 page reloads, persistence, order priority, claim and warning STOP PASS');
+ console.log('Standalone 4Writers: fixed 2-second waits across 15 page reloads, persistence, order priority, claim and warning STOP PASS');
 })().catch(error=>{console.error(error);process.exitCode=1;});
