@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),
 const root=path.join(__dirname,'../extension/4writers-v129');
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
 const manifest=JSON.parse(read('manifest.json'));
-assert.equal(manifest.version,'2.1.29.8');
+assert.equal(manifest.version,'2.1.29.9');
 assert.equal(manifest.content_scripts.length,2);
 assert(manifest.content_scripts.every(s=>s.matches.every(x=>x.includes('4writers.net'))),
   'Standalone extension must never inject into Good-Writers');
@@ -16,9 +16,9 @@ assert.match(html,/>STOP</);
 assert(!/data-start="good"|data-stop="good"/.test(html));
 const source=read('four-section-refresh.js');
 const match=source.match(/const INTERVALS=Object\.freeze\(\[([\d\s,]+)\]\)/);
-assert(match,'Must define the fixed 4-second timing');
+assert(match,'Must define the fixed 2-second timing');
 const intervals=match[1].split(',').map(x=>x.trim()).filter(Boolean).map(Number);
-assert.deepEqual(intervals,[4000]);
+assert.deepEqual(intervals,[2000]);
 assert.equal(new Set(intervals).size,1);
 const shared={armed:true,claimConsentVersion:'0.5.4',
   targetTabId:77,claim:null,refreshCount:0};
@@ -65,7 +65,7 @@ function page({ready=true,warning=false,order=false}={}){
     async settle(){await flush();},
     timer:()=>timers.find(t=>intervals.includes(t.ms)),
     async tick(){
-      const item=this.timer();assert(item,'Expected fixed 4-second reload timer');
+      const item=this.timer();assert(item,'Expected fixed 2-second reload timer');
       timers.splice(timers.indexOf(item),1);
       await item.fn();await flush();
     },
@@ -102,8 +102,8 @@ function page({ready=true,warning=false,order=false}={}){
   p=page({ready:false});await p.settle();
   assert.equal(p.timer(),undefined,'Loading document cannot schedule refresh');
   p.setLoaded(true);await p.settle();
-  assert.equal(p.timer()?.ms,4000);
+  assert.equal(p.timer()?.ms,2000);
   await p.patch({armed:false,targetTabId:null});
   assert.equal(p.timer(),undefined,'Manual STOP cancels refresh');
-  console.log('Standalone 4Writers: exact fixed 4-second cycle, full-reload persistence, order priority, warning and STOP PASS');
+  console.log('Standalone 4Writers: exact fixed 2-second cycle, full-reload persistence, order priority, warning and STOP PASS');
 })().catch(error=>{console.error(error);process.exitCode=1;});

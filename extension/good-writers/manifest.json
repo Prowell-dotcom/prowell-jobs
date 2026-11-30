@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Prowell Good-Writers Assistant",
-  "version": "1.0.17",
-  "description": "Good-Writers standalone: refresh every 2 seconds while idle; sound, STOP, and View once on an order. Taking orders is manual.",
+  "version": "1.0.18",
+  "description": "Good-Writers standalone: 2-second idle refresh; take available orders automatically through final I understand after a one-second pause, with no post-OK scroll.",
   "permissions": [
     "storage",
     "tabs",
@@ -20,6 +20,17 @@
     "service_worker": "background.js"
   },
   "content_scripts": [
+    {
+      "matches": [
+        "https://good-writers.com/*",
+        "https://www.good-writers.com/*"
+      ],
+      "js": [
+        "confirm-main.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
     {
       "matches": [
         "https://good-writers.com/*",

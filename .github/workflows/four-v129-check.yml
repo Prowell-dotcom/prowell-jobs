@@ -42,6 +42,7 @@ jobs:
           node --check extension/4writers-v129/scoped-store.js
           node --check extension/4writers-v129/legacy-bridge.js
           node --check extension/4writers-v129/four-section-refresh.js
+          node --check extension/4writers-v129/four-order-sort.js
           node --check extension/4writers-v129/legacy/four/runtime-content.js
           node --check extension/4writers-v129/legacy/four/confirm-main.js
           python -m py_compile admin_extension_store.py server.py
@@ -49,6 +50,7 @@ jobs:
         run: |
           node tests/test_four_v129_schedule.cjs
           node tests/test_four_v129_irregular_refresh.cjs
+          node tests/test_four_v129_sort.cjs
           node tests/test_four_v129_flow.cjs
       - name: Validate standalone extension ZIP
         run: python -m unittest discover -s tests -p test_four_v129_bundle.py -v

@@ -1,10 +1,10 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const VERSION='1.0.17';
+const VERSION='1.0.18';
 const valid=url=>/^https:\/\/(?:www\.)?good-writers\.com\//i.test(url||'');
 const DEFAULTS={armed:false,claimConsentVersion:'',targetTabId:null,
   refreshMs:2000,claim:null,lastResult:'Ready',autoAcceptEnabled:false,
-  autoFlow:null,seenOrderIds:[]};
+  autoFlow:null,seenOrderIds:[],pendingAck:null,processingScroll:null};
 let tab=null,state={...DEFAULTS};
 function armed(){return state.armed===true&&state.claimConsentVersion===VERSION;}
 function render(){
@@ -12,7 +12,7 @@ function render(){
   $('stop').disabled=!armed();
   $('status').textContent=(armed()?'WATCHING':'STOPPED')+
     '\nIdle refresh: every 2 seconds'+
-    '\nOrder action: sound → STOP → View once'+
+    '\nAvailable: sound → View → Take it → OK → 1s → I understand → STOP'+
     '\nLast: '+(state.lastResult||'Ready');
 }
 async function put(patch){
@@ -25,16 +25,16 @@ $('arm').addEventListener('click',async()=>{
   try{
     await put({
       armed:true,claimConsentVersion:VERSION,targetTabId:tab.id,
-      claim:null,autoFlow:null,autoAcceptEnabled:false,seenOrderIds:[],
+      claim:null,autoFlow:null,pendingAck:null,processingScroll:null,autoAcceptEnabled:false,seenOrderIds:[],
       soundRunId:crypto.randomUUID(),refreshMs:2000,refreshCount:0,
-      lastResult:'Watching Good-Writers; order taking remains manual'
+      lastResult:'Watching Good-Writers; automatic order taking enabled'
     });
     $('notice').textContent='Watching. The next detected order stops monitoring.';
   }catch(error){$('notice').textContent='START failed: '+error.message;}
 });
 $('stop').addEventListener('click',async()=>{
   try{
-    await put({armed:false,targetTabId:null,claim:null,autoFlow:null,
+    await put({armed:false,targetTabId:null,claim:null,autoFlow:null,pendingAck:null,processingScroll:null,
       autoAcceptEnabled:false,lastResult:'Stopped manually'});
     $('notice').textContent='Monitoring stopped.';
   }catch(error){$('notice').textContent='STOP failed: '+error.message;}
