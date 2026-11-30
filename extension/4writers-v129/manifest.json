@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Prowell 4Writers Watcher (v2.1.29 Custom)",
-  "version": "2.1.29.8",
-  "description": "4Writers-only: fixed 4-second idle checks; take available orders, then scroll the post-OK page and click I understand once.",
+  "version": "2.1.29.9",
+  "description": "4Writers-only: fixed 2-second idle checks and sorting across Date added, Time remaining, Pages, Total price; full automatic order taking and post-OK 1-second acknowledgement.",
   "permissions": [
     "storage",
     "tabs",
@@ -43,7 +43,8 @@
         "four-sections.js",
         "legacy-order-sound.js",
         "legacy/four/runtime-content.js",
-        "four-section-refresh.js"
+        "four-section-refresh.js",
+        "four-order-sort.js"
       ],
       "run_at": "document_start"
     }
